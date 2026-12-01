@@ -16,6 +16,18 @@ from ..json_types import (
     json_object,
     json_objects,
 )
+from decimal import Decimal
+
+
+def _decimal_to_json(value):
+    """Convert Decimal values to float for JSON serialization."""
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {k: _decimal_to_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_decimal_to_json(v) for v in value]
+    return value
 
 
 def chat_frame(payload: JsonObject) -> str:
@@ -322,7 +334,7 @@ class ChatResponseAccumulator:
     def finish(self) -> None:
         self.completed = True
 
-    def result(self) -> DecimalJsonObject:
+    def result(self) -> JsonObject:
         if (
             not self.completed
             or not self.choices
@@ -331,8 +343,9 @@ class ChatResponseAccumulator:
             )
         ):
             raise chat_failure("Chat stream ended without completion")
-        return {
+        result = {
             **self.response,
             "object": "chat.completion",
             "choices": [self.choices[index] for index in sorted(self.choices)],
         }
+        return _decimal_to_json(result)
