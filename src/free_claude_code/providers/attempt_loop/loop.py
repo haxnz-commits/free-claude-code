@@ -53,6 +53,7 @@ from free_claude_code.providers.stream_failure_resolution import (
     next_step,
     repairs,
 )
+from free_claude_code.providers.failover import FailoverChain, FailoverTrigger
 
 from .attempt import AttemptContext, TransportAttempt
 
@@ -89,6 +90,8 @@ class AttemptPlan:
     refreshable: RequestEndpoint | None = None
     sent_fields: Mapping[str, Any] = field(default_factory=dict)
     sent_payload: Callable[[], Mapping[str, Any]] | None = None
+    # Failover chain for this request (optional)
+    failover_chain: FailoverChain | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,6 +328,21 @@ class _Shell:
                 if recovered.body is None:
                     return _Handoff()
                 return _Continue(recovered.body)
+
+        # Check for failover before giving up
+        if plan.failover_chain is not None:
+            trigger = plan.failover_chain._classify_error(error)
+            if plan.failover_chain.should_failover(trigger):
+                self.trace(
+                    "provider.failover.triggered",
+                    {
+                        "trigger": trigger.kind,
+                        "provider": plan.provider_name,
+                        "metadata": trigger.metadata,
+                    },
+                )
+                return _Handoff()
+
         return _Fail(self._terminal(error, raw_error, attempt, source))
 
     def _correct(

@@ -459,3 +459,81 @@ def open_admin_when_ready(
             pass
         stop.wait(0.15)
     return False
+
+
+# Provider management CLI commands
+def provider_list(settings: Settings, runtime_manager) -> int:
+    """List all providers with status."""
+    import json
+    from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
+
+    result = {"catalog": [], "custom": []}
+
+    for pid, descriptor in PROVIDER_CATALOG.items():
+        configured = _is_provider_configured(settings, descriptor)
+        result["catalog"].append({
+            "provider_id": pid,
+            "display_name": descriptor.display_name,
+            "local": descriptor.local,
+            "has_lifecycle": descriptor.has_lifecycle,
+            "has_failover": descriptor.failover is not None and descriptor.failover.enabled,
+            "configured": configured,
+            "failover_policy": list(descriptor.failover.policy) if descriptor.failover else [],
+        })
+
+    for custom in settings.custom_providers:
+        result["custom"].append({
+            "provider_id": custom.provider_id,
+            "display_name": custom.display_name,
+            "base_url": custom.base_url,
+            "api_format": custom.api_format,
+            "model_ids": list(custom.model_ids),
+            "has_lifecycle": custom.lifecycle is not None,
+            "has_failover": custom.failover is not None and custom.failover.enabled,
+        })
+
+    # Get lifecycle states from runtime
+    if runtime_manager:
+        try:
+            current_gen = runtime_manager._current_generation
+            if current_gen:
+                result["lifecycle_states"] = current_gen.runtime.get_lifecycle_states()
+        except Exception:
+            pass
+
+    print(json.dumps(result, indent=2, default=str))
+    return 0
+
+
+def _is_provider_configured(settings: Settings, descriptor) -> bool:
+    for attr in descriptor.configuration_attrs():
+        value = getattr(settings, attr, None)
+        if value:
+            return True
+    if descriptor.static_credential:
+        return True
+    return False
+
+
+def provider_models(settings: Settings) -> int:
+    """List all models across providers (requires running server)."""
+    import json
+    print(json.dumps({"error": "Requires running server - use Admin UI or /provider models in session"}, indent=2))
+    return 1
+
+
+def provider_failover(settings: Settings) -> int:
+    """Show failover chains."""
+    import json
+    from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
+
+    result = {}
+    for pid, descriptor in PROVIDER_CATALOG.items():
+        if descriptor.failover and descriptor.failover.enabled:
+            result[pid] = {
+                "triggers": list(descriptor.failover.triggers),
+                "policy": list(descriptor.failover.policy),
+                "latency_threshold_ms": descriptor.failover.latency_threshold_ms,
+            }
+    print(json.dumps(result, indent=2, default=str))
+    return 0

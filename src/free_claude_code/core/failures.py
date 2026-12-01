@@ -18,6 +18,7 @@ class FailureKind(StrEnum):
     TIMEOUT = "timeout"
     UPSTREAM = "upstream"
     UNAVAILABLE = "unavailable"
+    REFUSAL = "refusal"
 
 
 @dataclass(slots=True, eq=False)

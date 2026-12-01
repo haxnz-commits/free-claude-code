@@ -6,11 +6,13 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from free_claude_code.application.errors import ApplicationUnavailableError
+from free_claude_code.config.provider_catalog import ProviderDescriptor
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.async_tasks import run_sync_owned
 from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
 from free_claude_code.providers.base import BaseProvider
 from free_claude_code.providers.history_negotiation import HistoryModeCache
+from free_claude_code.providers.lifecycle import ProviderLifecycleManager
 
 if TYPE_CHECKING:
     from .factory import ProviderFactory
@@ -85,6 +87,51 @@ class ProviderRuntime:
         self._provider_constructor = provider_constructor
         self._creations: dict[ProviderClientKey, asyncio.Task[BaseProvider]] = {}
         self._closing = False
+        self._lifecycle_managers: dict[str, ProviderLifecycleManager] = {}
+
+    def _get_provider_descriptor(self, provider_id: str) -> ProviderDescriptor | None:
+        """Get provider descriptor from catalog or custom providers."""
+        if provider_id.startswith("custom_"):
+            custom = self.settings.custom_provider(provider_id)
+            if custom:
+                from free_claude_code.config.provider_catalog import LifecycleConfig, FailoverConfig
+                # Create a descriptor from custom provider
+                return ProviderDescriptor(
+                    provider_id=provider_id,
+                    display_name=custom.display_name,
+                    website_url="",
+                    logo_filename="",
+                    default_base_url=custom.base_url,
+                    lifecycle=custom.lifecycle,
+                    failover=custom.failover,
+                )
+            return None
+        from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
+        return PROVIDER_CATALOG.get(provider_id)
+
+    def _get_or_create_lifecycle_manager(self, provider_id: str) -> ProviderLifecycleManager | None:
+        """Get or create lifecycle manager for provider."""
+        if provider_id in self._lifecycle_managers:
+            return self._lifecycle_managers[provider_id]
+
+        descriptor = self._get_provider_descriptor(provider_id)
+        if not descriptor or not descriptor.lifecycle:
+            return None
+
+        lifecycle_config = descriptor.lifecycle
+        if not lifecycle_config.startup_command and not lifecycle_config.shutdown_command:
+            return None
+
+        # Build env overrides from settings
+        env_overrides = {}
+        # Add common env vars that might be in templates
+        for attr in ["WINDOWS_HOST", "WINDOWS_USER", "LLAMA_TASK_NAME"]:
+            if hasattr(self.settings, attr.lower()):
+                env_overrides[attr] = getattr(self.settings, attr.lower())
+
+        manager = ProviderLifecycleManager(provider_id, lifecycle_config, env_overrides)
+        self._lifecycle_managers[provider_id] = manager
+        return manager
 
     def is_cached(self, provider_id: str, api_key_number: int = 1) -> bool:
         """Return whether this provider/key client is already cached."""
@@ -123,6 +170,10 @@ class ProviderRuntime:
             api_key_number,
             self._history_cache,
         )
+        # Attach lifecycle manager if configured
+        manager = self._get_or_create_lifecycle_manager(provider_id)
+        if manager:
+            provider._lifecycle_manager = manager
         self._providers[key] = provider
         return provider
 
@@ -135,6 +186,10 @@ class ProviderRuntime:
                 task.cancel()
         await asyncio.gather(*creations, return_exceptions=True)
         self._creations.clear()
+        # Shutdown lifecycle managers
+        for manager in self._lifecycle_managers.values():
+            await manager.shutdown()
+        self._lifecycle_managers.clear()
         errors: list[Exception] = []
         for provider_id, provider in list(self._providers.items()):
             try:
@@ -149,3 +204,10 @@ class ProviderRuntime:
             raise errors[0]
         if len(errors) > 1:
             raise ExceptionGroup("One or more provider cleanups failed", errors)
+
+    def get_lifecycle_states(self) -> dict[str, dict]:
+        """Get lifecycle states for all managed providers (for management agent)."""
+        return {
+            pid: manager.get_state()
+            for pid, manager in self._lifecycle_managers.items()
+        }

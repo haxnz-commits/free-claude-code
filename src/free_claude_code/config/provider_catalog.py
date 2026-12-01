@@ -4,8 +4,9 @@ Adapter factories live in :mod:`providers.runtime.factory`; this module stays fr
 provider implementation imports (see contract tests).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any, Callable
 
 # Default upstream base URLs are owned here with the provider catalog.
 NVIDIA_NIM_DEFAULT_BASE = "https://integrate.api.nvidia.com/v1"
@@ -113,6 +114,40 @@ class ProviderAuthKind(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class LifecycleConfig:
+    """Optional on-demand startup/shutdown configuration for a provider."""
+
+    startup_command: str | None = None
+    """Command to start the provider (e.g., SSH to remote host)."""
+    health_check_url: str | None = None
+    """HTTP endpoint to poll for readiness."""
+    health_check_timeout: float = 180.0
+    """Seconds to wait for health check before giving up."""
+    health_check_interval: float = 2.0
+    """Seconds between health check polls."""
+    shutdown_command: str | None = None
+    """Command to stop the provider."""
+    inactivity_timeout: float = 900.0
+    """Seconds of inactivity before auto-shutdown (0 = never)."""
+
+
+@dataclass(frozen=True, slots=True)
+class FailoverConfig:
+    """Failover policy for a provider/model."""
+
+    enabled: bool = True
+    """Whether failover is enabled."""
+    triggers: tuple[str, ...] = ("unavailable", "refusal", "error")
+    """Failure types that trigger failover: unavailable, refusal, error, latency."""
+    policy: tuple[str, ...] = ()
+    """Ordered list of provider_ids to try on failover."""
+    latency_threshold_ms: int | None = None
+    """Failover if latency exceeds this (ms)."""
+    refusal_predicate: str | None = None
+    """Import path to custom refusal detector: 'module.function'."""
+
+
+@dataclass(frozen=True, slots=True)
 class ProviderDescriptor:
     """Metadata for building :class:`~providers.base.ProviderConfig` and factory wiring."""
 
@@ -132,11 +167,22 @@ class ProviderDescriptor:
     native_messages_passthrough: bool = False
     # Local providers run on the user's machine and are probed at this path.
     local_probe_path: str | None = None
+    # Lifecycle and failover configuration
+    lifecycle: LifecycleConfig | None = None
+    failover: FailoverConfig | None = None
 
     @property
     def local(self) -> bool:
         """Whether this provider runs on the user's machine."""
         return self.local_probe_path is not None
+
+    @property
+    def has_lifecycle(self) -> bool:
+        """Whether this provider has lifecycle management configured."""
+        return self.lifecycle is not None and (
+            self.lifecycle.startup_command is not None
+            or self.lifecycle.shutdown_command is not None
+        )
 
     def configuration_attrs(self) -> tuple[str, ...]:
         """Return settings fields whose non-empty values configure this provider."""
@@ -816,6 +862,19 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         base_url_attr="llamacpp_base_url",
         proxy_attr="llamacpp_proxy",
         local_probe_path="/models",
+        lifecycle=LifecycleConfig(
+            startup_command="ssh {WINDOWS_USER}@{WINDOWS_HOST} 'schtasks /Run /TN {LLAMA_TASK_NAME}'",
+            health_check_url="http://{WINDOWS_HOST}:8080/health",
+            health_check_timeout=180.0,
+            health_check_interval=2.0,
+            shutdown_command="ssh {WINDOWS_USER}@{WINDOWS_HOST} 'taskkill /F /IM llama-server.exe'",
+            inactivity_timeout=900.0,
+        ),
+        failover=FailoverConfig(
+            enabled=True,
+            triggers=("unavailable", "refusal", "error"),
+            policy=("open_router", "anthropic", "groq"),
+        ),
     ),
     "ollama": ProviderDescriptor(
         provider_id="ollama",

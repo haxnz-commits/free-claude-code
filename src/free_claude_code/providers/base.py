@@ -44,6 +44,12 @@ class BaseProvider(ABC):
         self._history_cache = (
             history_cache if history_cache is not None else HistoryModeCache()
         )
+        self._lifecycle_manager = None  # Set by ProviderRuntime if provider has lifecycle
+
+    @property
+    def lifecycle_manager(self):
+        """Optional lifecycle manager for on-demand startup/shutdown."""
+        return self._lifecycle_manager
 
     @abstractmethod
     async def cleanup(self) -> None:
@@ -52,6 +58,23 @@ class BaseProvider(ABC):
     @abstractmethod
     async def list_model_infos(self) -> frozenset[ProviderModelInfo]:
         """Return the model metadata currently advertised by this provider."""
+
+    async def startup(self) -> bool:
+        """Start the provider if it has a lifecycle manager. Returns True if ready."""
+        if self._lifecycle_manager:
+            return await self._lifecycle_manager.ensure_running()
+        return True
+
+    async def shutdown(self) -> None:
+        """Stop the provider if it has a lifecycle manager."""
+        if self._lifecycle_manager:
+            await self._lifecycle_manager.stop()
+
+    async def health_check(self) -> bool:
+        """Check if provider is healthy."""
+        if self._lifecycle_manager:
+            return await self._lifecycle_manager.health_check()
+        return True
 
     def stream_native_messages(
         self,

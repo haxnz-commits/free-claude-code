@@ -32,6 +32,31 @@ REASONING_FORMATS = {
 }
 
 
+class LifecycleConfig(BaseModel):
+    """Optional on-demand startup/shutdown configuration for a custom provider."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    startup_command: str | None = None
+    health_check_url: str | None = None
+    health_check_timeout: float = 180.0
+    health_check_interval: float = 2.0
+    shutdown_command: str | None = None
+    inactivity_timeout: float = 900.0
+
+
+class FailoverConfig(BaseModel):
+    """Failover policy for a custom provider."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    enabled: bool = True
+    triggers: tuple[str, ...] = ("unavailable", "refusal", "error")
+    policy: tuple[str, ...] = ()
+    latency_threshold_ms: int | None = None
+    refusal_predicate: str | None = None
+
+
 class CustomProviderDefinition(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
@@ -47,6 +72,8 @@ class CustomProviderDefinition(BaseModel):
         "disabled", "reasoning_content", "reasoning", "think_tags"
     ] = "disabled"
     model_ids: tuple[str, ...] = ()
+    lifecycle: LifecycleConfig | None = None
+    failover: FailoverConfig | None = None
 
     @field_validator("display_name", mode="before")
     @classmethod

@@ -40,6 +40,7 @@ _INVALID_REQUEST_MESSAGE = "Invalid request sent to provider."
 _REQUEST_TOO_LARGE_MESSAGE = "Provider rejected the request as too large."
 _UNAVAILABLE_MESSAGE = "Provider is temporarily unavailable. Please retry."
 _API_FAILED_MESSAGE = "Provider API request failed."
+_REFUSAL_MESSAGE = "Provider refused the request."
 
 _RETRYABLE_TRANSPORT_ERRORS = (
     TimeoutError,
@@ -54,6 +55,30 @@ _RETRYABLE_TRANSPORT_ERRORS = (
 )
 
 type _Canonical = tuple[FailureKind, int, bool, str | None]
+
+
+def detect_refusal(response_text: str) -> bool:
+    """Built-in refusal detection for failover triggering."""
+    refusal_patterns = [
+        "i cannot",
+        "i'm unable",
+        "i am unable",
+        "as an ai",
+        "as a language model",
+        "i don't have the ability",
+        "i don't have access",
+        "i'm not able",
+        "i am not able",
+        "safety guidelines",
+        "content policy",
+        "violates policy",
+        "cannot comply",
+        "unable to fulfill",
+        "refuse to",
+        "i must decline",
+    ]
+    text_lower = response_text.lower()
+    return any(pattern in text_lower for pattern in refusal_patterns)
 
 
 def classify(exc: Exception) -> FailureVerdict:
