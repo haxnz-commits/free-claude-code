@@ -88,6 +88,9 @@ class ProviderExecutor:
             provider = await self._provider_resolver(
                 target.provider_id, target.api_key_number
             )
+            # Ensure provider is started (lifecycle management)
+            if hasattr(provider, 'startup'):
+                await provider.startup()
             return provider.stream_native_messages(
                 routed.request.with_model(target.provider_model),
                 request_id=request_id,
