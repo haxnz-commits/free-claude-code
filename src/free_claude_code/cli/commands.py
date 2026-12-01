@@ -393,6 +393,7 @@ class ServerSupervisor:
 def load_server_settings() -> Settings:
     """Return canonical settings after repairing invalid managed proxies."""
 
+    clear_settings_cache()
     settings = get_settings()
     removed = ManagedConfigStore().repair_invalid_provider_proxies()
     if not removed:
