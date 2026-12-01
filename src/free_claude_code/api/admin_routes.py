@@ -34,7 +34,7 @@ from free_claude_code.core.json_types import JsonObject, JsonValue
 from free_claude_code.core.version import package_version
 
 from .admin_security import require_loopback_admin
-from .dependencies import get_services
+from .dependencies import get_services, get_settings
 from .ports import ApiServices
 
 router = APIRouter()
@@ -108,14 +108,14 @@ def admin_page_response() -> HTMLResponse:
 @router.get("/admin/model_config", include_in_schema=False)
 @router.get("/admin/messaging", include_in_schema=False)
 @router.get("/admin/integrations", include_in_schema=False)
-def admin_page(request: Request):
-    require_loopback_admin(request)
+def admin_page(request: Request, settings: Settings = Depends(get_settings)):
+    require_loopback_admin(request, settings)
     return admin_page_response()
 
 
 @router.get("/admin/assets/{version}/{filename:path}", include_in_schema=False)
-async def admin_asset(version: str, filename: str, request: Request):
-    require_loopback_admin(request)
+async def admin_asset(version: str, filename: str, request: Request, settings: Settings = Depends(get_settings)):
+    require_loopback_admin(request, settings)
     if version != package_version() or filename not in _ADMIN_ASSET_FILENAMES:
         raise HTTPException(status_code=404, detail="Admin asset not found")
     return _asset_response(filename)
@@ -123,9 +123,11 @@ async def admin_asset(version: str, filename: str, request: Request):
 
 @router.get("/admin/api/config")
 async def get_admin_config(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await services.admin.admin_config()
 
 
@@ -134,8 +136,9 @@ async def apply_admin_config(
     payload: AdminConfigPayload,
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     try:
         if payload.custom_provider is not None:
             return await services.admin.apply_admin_config(

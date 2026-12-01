@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 
+from free_claude_code.config.settings import Settings
+
 
 def _is_loopback_host(host: str | None) -> bool:
     if host is None:
@@ -55,8 +57,13 @@ def _authority_is_local(authority: str | None) -> bool:
     )
 
 
-def require_loopback_admin(request: Request) -> None:
-    """Allow Admin access only from the local machine."""
+def require_loopback_admin(request: Request, settings: Settings | None = None) -> None:
+    """Allow Admin access only from the local machine, unless remote admin is enabled."""
+
+    # Check if remote admin access is enabled
+    allow_remote = settings is not None and getattr(settings, "admin_remote_access", False)
+    if allow_remote:
+        return
 
     client_host = request.client.host if request.client else None
     if not _is_loopback_host(client_host):
