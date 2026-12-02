@@ -43,6 +43,7 @@ def create_openai_chat_provider(
     config: ProviderConfig,
     admission: ProviderAdmissionController,
     history_cache: HistoryModeCache | None = None,
+    lifecycle_config=None,
 ) -> OpenAIChatProvider:
     """Construct one profile-driven provider."""
     profile = OPENAI_CHAT_PROFILES.get(provider_id)
@@ -56,6 +57,7 @@ def create_openai_chat_provider(
         default_headers=(
             {"User-Agent": profile.user_agent} if profile.user_agent else None
         ),
+        lifecycle_config=lifecycle_config,
     )
 
 

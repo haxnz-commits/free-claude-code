@@ -38,6 +38,7 @@ class LifecycleConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     startup_command: str | None = None
+    ssh_key: str | None = None
     health_check_url: str | None = None
     health_check_timeout: float = 180.0
     health_check_interval: float = 2.0
@@ -57,6 +58,15 @@ class FailoverConfig(BaseModel):
     refusal_predicate: str | None = None
 
 
+class LoadBalanceConfig(BaseModel):
+    """Load balancing configuration for a custom provider."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    strategy: str = "least_used"
+    weights: tuple[tuple[str, int], ...] = ()
+
+
 class CustomProviderDefinition(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
@@ -74,6 +84,7 @@ class CustomProviderDefinition(BaseModel):
     model_ids: tuple[str, ...] = ()
     lifecycle: LifecycleConfig | None = None
     failover: FailoverConfig | None = None
+    load_balance: LoadBalanceConfig | None = None
 
     @field_validator("display_name", mode="before")
     @classmethod

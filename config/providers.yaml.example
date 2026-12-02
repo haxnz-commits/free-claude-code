@@ -1,0 +1,112 @@
+# Provider Configuration Example
+#
+# This file shows the full provider configuration schema for lifecycle, failover,
+# and load balancing. It can be used as a reference for setting up custom providers
+# via the admin UI or the FCC_CUSTOM_PROVIDERS environment variable.
+#
+# Global providers (built-in) can be configured via environment variables:
+# - WINDOWS_HOST=10.1.1.108          # Windows host running llama.cpp
+# - WINDOWS_USER=vinnyg              # SSH username
+# - LLAMA_TASK_NAME=llama-server     # Task Scheduler task name
+# - SSH_KEY=~/.ssh/id_rsa            # SSH private key path
+
+# Custom providers are defined in FCC_CUSTOM_PROVIDERS as JSON:
+# FCC_CUSTOM_PROVIDERS='[{"provider_id":"custom_...","display_name":"My Llama","base_url":"http://host:8080/v1","api_keys":[{"key":"...","label":"main"}],"lifecycle":{"startup_command":"ssh -i {SSH_KEY} {WINDOWS_USER}@{WINDOWS_HOST} ..."}}]'
+
+# For admin UI configuration, the following fields are available per provider:
+
+providers:
+  # Example: Local LLaMA.cpp with on-demand startup via SSH to Windows
+  - provider_id: "custom_llamacpp_windows"
+    display_name: "Local LLaMA.cpp (Windows)"
+    base_url: "http://10.1.1.108:8080/v1"
+    api_keys:
+      - key: "local-llama"
+        label: "local"
+    api_format: "openai_chat"
+    model_ids:
+      - "llama-3.1-8b"
+      - "llama-3.1-70b"
+    lifecycle:
+      startup_command: "ssh -i {SSH_KEY} {WINDOWS_USER}@{WINDOWS_HOST} 'schtasks /Run /TN {LLAMA_TASK_NAME}'"
+      ssh_key: "~/.ssh/id_rsa"
+      health_check_url: "http://{WINDOWS_HOST}:8080/health"
+      health_check_timeout: 180
+      health_check_interval: 2
+      shutdown_command: "ssh -i {SSH_KEY} {WINDOWS_USER}@{WINDOWS_HOST} 'taskkill /F /IM llama-server.exe'"
+      inactivity_timeout: 900
+    failover:
+      enabled: true
+      triggers:
+        - "unavailable"
+        - "refusal"
+        - "error"
+        - "latency"
+      policy:
+        - "open_router"
+        - "anthropic"
+        - "groq"
+      latency_threshold_ms: 30000
+      refusal_predicate: "my_module.custom_refusal_detector"
+    load_balance:
+      strategy: "least_used"
+      weights:
+        open_router: 2
+        anthropic: 1
+        groq: 1
+
+  # Example: Cloud provider with failover only (no lifecycle)
+  - provider_id: "custom_openrouter_backup"
+    display_name: "OpenRouter Backup"
+    base_url: "https://openrouter.ai/api/v1"
+    api_keys:
+      - key: "sk-or-..."
+        label: "main"
+    api_format: "openai_chat"
+    model_ids:
+      - "anthropic/claude-3.5-sonnet"
+      - "openai/gpt-4o"
+    failover:
+      enabled: true
+      triggers:
+        - "unavailable"
+        - "refusal"
+      policy:
+        - "anthropic"
+        - "groq"
+
+# Built-in provider lifecycle configuration (in provider_catalog.py):
+# The llamacpp provider has lifecycle configured by default:
+# - startup_command: SSH to Windows to start llama.cpp via Task Scheduler
+# - health_check: polls http://{WINDOWS_HOST}:8080/health
+# - shutdown_command: SSH to Windows to kill llama-server.exe
+# - inactivity_timeout: 900 seconds (15 minutes)
+# - failover: triggers on unavailable/refusal/error, falls back to open_router -> anthropic -> groq
+
+# Template variables available in lifecycle commands:
+# {WINDOWS_HOST}    -> WINDOWS_HOST env var / setting
+# {WINDOWS_USER}    -> WINDOWS_USER env var / setting
+# {LLAMA_TASK_NAME} -> LLAMA_TASK_NAME env var / setting
+# {SSH_KEY}         -> SSH_KEY env var / setting / lifecycle.ssh_key
+
+# Failover triggers:
+# - "unavailable": Connection refused, timeout, DNS fail, 5xx errors
+# - "refusal": Model returns refusal (content filter, "I cannot", etc.)
+# - "error": Any non-2xx, malformed response
+# - "latency": Response exceeds latency_threshold_ms
+
+# Load balancing strategies:
+# - "round_robin": Cycle through providers evenly
+# - "least_used": Pick provider with fewest active requests (default, best for rate limits)
+# - "weighted": Pick based on weights (higher weight = more requests)
+
+# Management commands (slash command /provider or tool provider_manager):
+# /provider list              - List all providers with status
+# /provider models            - List all models across providers
+# /provider select <model> [provider]  - Select model for session
+# /provider assign <task> <provider>   - Assign task type to provider
+# /provider failover          - Show failover chains
+# /provider start <provider>  - Start provider manually
+# /provider stop <provider>   - Stop provider manually
+# /provider failover-trigger <provider> - Trigger manual failover
+# /provider status            - Alias for list

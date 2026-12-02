@@ -62,6 +62,7 @@ class ProviderExecutor:
         log_raw_payloads: bool = False,
         request_headers: Mapping[str, str] | None = None,
         model_info_lookup: ModelInfoLookup | None = None,
+        runtime: "ProviderRuntime | None" = None,
     ) -> None:
         self._provider_resolver = provider_resolver
         self._model_info_lookup = model_info_lookup or (lambda _provider, _model: None)
@@ -70,6 +71,20 @@ class ProviderExecutor:
         self._generation_id = generation_id
         self._log_raw_payloads = log_raw_payloads
         self._request_headers = MappingProxyType(dict(request_headers or {}))
+        self._runtime = runtime
+        self._failover_chains: dict[str, "FailoverChain"] = {}
+
+    async def _get_failover_chain(self, provider_id: str, api_key_number: int) -> "FailoverChain | None":
+        """Get or create a failover chain for a provider."""
+        if not self._runtime:
+            return None
+        if provider_id in self._failover_chains:
+            return self._failover_chains[provider_id]
+        from free_claude_code.providers.failover import create_failover_chain
+        chain = await create_failover_chain(provider_id, self._runtime, api_key_number=api_key_number)
+        if chain:
+            self._failover_chains[provider_id] = chain
+        return chain
 
     def stream_native_messages(
         self,
@@ -85,13 +100,50 @@ class ProviderExecutor:
             continuation: ContinuationSeed | None,
         ) -> AsyncIterator[StreamOutput]:
             target = candidate.target
+
+            # For primary provider (index 0), check for failover chain
+            if index == 0:
+                chain = await self._get_failover_chain(target.provider_id, target.api_key_number)
+                if chain:
+                    # Create execute_fn that calls stream_native_messages on each provider
+                    def make_request(provider_model: str):
+                        return routed.request.with_model(provider_model)
+
+                    async def execute_fn(provider: "BaseProvider") -> AsyncIterator[StreamOutput]:
+                        req = make_request(target.provider_model)
+                        if hasattr(provider, 'startup'):
+                            await provider.startup()
+                        async for chunk in provider.stream_native_messages(
+                            req,
+                            request_id=request_id,
+                            response_model=routed.resolved.original_model,
+                            request_headers=self._request_headers,
+                            reasoning_override=(
+                                None
+                                if candidate.reasoning_preference
+                                in {ReasoningPreference.INHERIT, ReasoningPreference.CLIENT}
+                                else resolve_fallback_reasoning(
+                                    native_reasoning,
+                                    candidate.reasoning_preference,
+                                    client=native_reasoning,
+                                )
+                            ),
+                            continuation=continuation,
+                        ):
+                            yield chunk
+
+                    async for chunk in chain.execute_with_failover(execute_fn, request_text=""):
+                        yield chunk
+                    return
+
+            # No failover chain or fallback candidate - direct execution
             provider = await self._provider_resolver(
                 target.provider_id, target.api_key_number
             )
             # Ensure provider is started (lifecycle management)
             if hasattr(provider, 'startup'):
                 await provider.startup()
-            return provider.stream_native_messages(
+            async for chunk in provider.stream_native_messages(
                 routed.request.with_model(target.provider_model),
                 request_id=request_id,
                 response_model=routed.resolved.original_model,
@@ -107,7 +159,8 @@ class ProviderExecutor:
                     )
                 ),
                 continuation=continuation,
-            )
+            ):
+                yield chunk
 
         messages = routed.request.body["messages"]
         assert isinstance(messages, list)
@@ -151,6 +204,50 @@ class ProviderExecutor:
             continuation: ContinuationSeed | None,
         ) -> AsyncIterator[StreamOutput]:
             target = candidate.target
+
+            # For primary provider (index 0), check for failover chain
+            if index == 0:
+                chain = await self._get_failover_chain(target.provider_id, target.api_key_number)
+                if chain:
+                    # Create execute_fn that calls stream_messages on each provider
+                    def make_request(provider_model: str):
+                        return (
+                            primary_request
+                            if provider_model == target.provider_model
+                            else prepare_fallback_request(
+                                routed.request,
+                                model=provider_model,
+                                preference=candidate.reasoning_preference,
+                            )
+                        )
+
+                    async def execute_fn(provider: "BaseProvider") -> AsyncIterator[StreamOutput]:
+                        req = make_request(target.provider_model)
+                        if hasattr(provider, 'startup'):
+                            await provider.startup()
+                        async for chunk in provider.stream_messages(
+                            req,
+                            input_tokens=input_tokens,
+                            request_id=request_id,
+                            response_model=routed.resolved.original_model,
+                            reasoning=resolve_fallback_reasoning(
+                                routed.reasoning,
+                                candidate.reasoning_preference,
+                                client=client_reasoning,
+                            ),
+                            model_info=self._model_info_lookup(
+                                target.provider_id, target.provider_model
+                            ),
+                            request_headers=self._request_headers,
+                            continuation=continuation,
+                        ):
+                            yield chunk
+
+                    async for chunk in chain.execute_with_failover(execute_fn, request_text=""):
+                        yield chunk
+                    return
+
+            # No failover chain or fallback candidate - direct execution
             provider = await self._provider_resolver(
                 target.provider_id, target.api_key_number
             )
@@ -163,7 +260,7 @@ class ProviderExecutor:
                     preference=candidate.reasoning_preference,
                 )
             )
-            return provider.stream_messages(
+            async for chunk in provider.stream_messages(
                 request,
                 input_tokens=input_tokens,
                 request_id=request_id,
@@ -178,7 +275,8 @@ class ProviderExecutor:
                 ),
                 request_headers=self._request_headers,
                 continuation=continuation,
-            )
+            ):
+                yield chunk
 
         return self._response_stream(
             resolved=routed.resolved,
@@ -212,6 +310,50 @@ class ProviderExecutor:
             continuation: ContinuationSeed | None,
         ) -> AsyncIterator[StreamOutput]:
             target = candidate.target
+
+            # For primary provider (index 0), check for failover chain
+            if index == 0:
+                chain = await self._get_failover_chain(target.provider_id, target.api_key_number)
+                if chain:
+                    # Create execute_fn that calls stream_responses on each provider
+                    def make_request(provider_model: str):
+                        return (
+                            primary_request
+                            if provider_model == target.provider_model
+                            else prepare_fallback_request(
+                                routed.request,
+                                model=provider_model,
+                                preference=candidate.reasoning_preference,
+                            )
+                        )
+
+                    async def execute_fn(provider: "BaseProvider") -> AsyncIterator[StreamOutput]:
+                        req = make_request(target.provider_model)
+                        if hasattr(provider, 'startup'):
+                            await provider.startup()
+                        async for chunk in provider.stream_responses(
+                            req,
+                            input_tokens=input_tokens,
+                            request_id=request_id,
+                            response_model=routed.resolved.original_model,
+                            reasoning=resolve_fallback_reasoning(
+                                routed.reasoning,
+                                candidate.reasoning_preference,
+                                client=client_reasoning,
+                            ),
+                            request_headers=self._request_headers,
+                            continuation=continuation,
+                            model_info=self._model_info_lookup(
+                                target.provider_id, target.provider_model
+                            ),
+                        ):
+                            yield chunk
+
+                    async for chunk in chain.execute_with_failover(execute_fn, request_text=""):
+                        yield chunk
+                    return
+
+            # No failover chain or fallback candidate - direct execution
             provider = await self._provider_resolver(
                 target.provider_id, target.api_key_number
             )
@@ -224,7 +366,7 @@ class ProviderExecutor:
                     preference=candidate.reasoning_preference,
                 )
             )
-            return provider.stream_responses(
+            async for chunk in provider.stream_responses(
                 request,
                 input_tokens=input_tokens,
                 request_id=request_id,
@@ -239,7 +381,8 @@ class ProviderExecutor:
                 model_info=self._model_info_lookup(
                     target.provider_id, target.provider_model
                 ),
-            )
+            ):
+                yield chunk
 
         raw_input = routed.request.input
         input_item_count = (
@@ -280,6 +423,50 @@ class ProviderExecutor:
             continuation: ContinuationSeed | None,
         ) -> AsyncIterator[StreamOutput]:
             target = candidate.target
+
+            # For primary provider (index 0), check for failover chain
+            if index == 0:
+                chain = await self._get_failover_chain(target.provider_id, target.api_key_number)
+                if chain:
+                    # Create execute_fn that calls stream_gemini on each provider
+                    def make_request(provider_model: str):
+                        return prepare_fallback_request(
+                            routed.request,
+                            model=provider_model,
+                            preference=(
+                                routed.resolved.reasoning_preference
+                                if candidate.reasoning_preference is ReasoningPreference.INHERIT
+                                else candidate.reasoning_preference
+                            ),
+                        )
+
+                    async def execute_fn(provider: "BaseProvider") -> AsyncIterator[StreamOutput]:
+                        req = make_request(target.provider_model)
+                        if hasattr(provider, 'startup'):
+                            await provider.startup()
+                        async for chunk in provider.stream_gemini(
+                            req,
+                            input_tokens=input_tokens,
+                            request_id=request_id,
+                            response_model=routed.resolved.original_model,
+                            reasoning=resolve_fallback_reasoning(
+                                routed.reasoning,
+                                candidate.reasoning_preference,
+                                client=client_reasoning,
+                            ),
+                            request_headers=self._request_headers,
+                            continuation=continuation,
+                            model_info=self._model_info_lookup(
+                                target.provider_id, target.provider_model
+                            ),
+                        ):
+                            yield chunk
+
+                    async for chunk in chain.execute_with_failover(execute_fn, request_text=""):
+                        yield chunk
+                    return
+
+            # No failover chain or fallback candidate - direct execution
             provider = await self._provider_resolver(
                 target.provider_id, target.api_key_number
             )
@@ -292,7 +479,7 @@ class ProviderExecutor:
                     else candidate.reasoning_preference
                 ),
             )
-            return provider.stream_gemini(
+            async for chunk in provider.stream_gemini(
                 request,
                 input_tokens=input_tokens,
                 request_id=request_id,
@@ -307,7 +494,8 @@ class ProviderExecutor:
                 model_info=self._model_info_lookup(
                     target.provider_id, target.provider_model
                 ),
-            )
+            ):
+                yield chunk
 
         return self._response_stream(
             resolved=routed.resolved,
@@ -344,6 +532,46 @@ class ProviderExecutor:
             continuation: ContinuationSeed | None,
         ) -> AsyncIterator[StreamOutput]:
             target = candidate.target
+
+            # For primary provider (index 0), check for failover chain
+            if index == 0:
+                chain = await self._get_failover_chain(target.provider_id, target.api_key_number)
+                if chain:
+                    # Create execute_fn that calls stream_chat on each provider
+                    def make_request(provider_model: str):
+                        return prepare_fallback_request(
+                            routed.request,
+                            model=provider_model,
+                            preference=candidate.reasoning_preference,
+                        )
+
+                    async def execute_fn(provider: "BaseProvider") -> AsyncIterator[StreamOutput]:
+                        req = make_request(target.provider_model)
+                        if hasattr(provider, 'startup'):
+                            await provider.startup()
+                        async for chunk in provider.stream_chat(
+                            req,
+                            input_tokens=input_tokens,
+                            request_id=request_id,
+                            response_model=routed.resolved.original_model,
+                            reasoning=resolve_fallback_reasoning(
+                                routed.reasoning,
+                                candidate.reasoning_preference,
+                                client=client_reasoning,
+                            ),
+                            request_headers=self._request_headers,
+                            continuation=continuation,
+                            model_info=self._model_info_lookup(
+                                target.provider_id, target.provider_model
+                            ),
+                        ):
+                            yield chunk
+
+                    async for chunk in chain.execute_with_failover(execute_fn, request_text=""):
+                        yield chunk
+                    return
+
+            # No failover chain or fallback candidate - direct execution
             provider = await self._provider_resolver(
                 target.provider_id, target.api_key_number
             )
@@ -352,7 +580,7 @@ class ProviderExecutor:
                 model=target.provider_model,
                 preference=candidate.reasoning_preference,
             )
-            return provider.stream_chat(
+            async for chunk in provider.stream_chat(
                 request,
                 input_tokens=input_tokens,
                 request_id=request_id,
@@ -367,7 +595,8 @@ class ProviderExecutor:
                 model_info=self._model_info_lookup(
                     target.provider_id, target.provider_model
                 ),
-            )
+            ):
+                yield chunk
 
         return self._response_stream(
             resolved=routed.resolved,

@@ -49,6 +49,7 @@ from .request_lifetime import ClientRequestLifetimeMiddleware
 from .request_outcomes import RequestOutcomeMiddleware
 from .routes import router
 from .validation_log import summarize_request_validation_body
+from free_claude_code.providers.provider_state import init_provider_state
 
 
 def _public_http_error_message(detail: object) -> str:
@@ -68,6 +69,15 @@ def create_app(services: ApiServices) -> FastAPI:
     app.include_router(admin_router)
     app.include_router(code_router)
     app.include_router(router)
+
+    @app.on_event("startup")
+    async def load_provider_state():
+        """Load persisted provider state on startup."""
+        try:
+            init_provider_state()
+            logger.info("Provider state loaded successfully")
+        except Exception as e:
+            logger.warning(f"Failed to load provider state: {e}")
 
     @app.exception_handler(HTTPException)
     async def public_http_error_handler(request: Request, exc: HTTPException):

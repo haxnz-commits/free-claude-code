@@ -10,6 +10,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from free_claude_code.config.provider_catalog import LifecycleConfig
+from free_claude_code.providers.provider_state import (
+    ProviderState as PersistedProviderState,
+    get_state_store,
+)
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +42,7 @@ class ProviderLifecycleManager:
         provider_id: str,
         config: LifecycleConfig,
         env_overrides: dict[str, str] | None = None,
+        state_store=None,
     ):
         self.provider_id = provider_id
         self.config = config
@@ -46,6 +51,27 @@ class ProviderLifecycleManager:
         self._lock = asyncio.Lock()
         self._monitor_task: asyncio.Task | None = None
         self._shutdown = False
+        self._state_store = state_store or get_state_store()
+
+        # Load persisted state
+        self._load_persisted_state()
+
+    def _load_persisted_state(self) -> None:
+        """Load provider state from persistent storage."""
+        persisted = self._state_store.get(self.provider_id)
+        if persisted:
+            self._state.running = persisted.running
+            self._state.last_activity = persisted.last_activity
+            log.info(
+                f"[{self.provider_id}] Loaded persisted state: running={persisted.running}, "
+                f"last_activity={persisted.last_activity:.0f}"
+            )
+
+    def _save_persisted_state(self) -> None:
+        """Save provider state to persistent storage."""
+        self._state_store.set_running(self.provider_id, self._state.running)
+        self._state_store.update_activity(self.provider_id)
+        self._state_store.save()
 
     def _resolve_command(self, template: str) -> str:
         """Resolve template variables in command using env_overrides and environment."""
@@ -122,6 +148,7 @@ class ProviderLifecycleManager:
                 )
                 self._state.running = True
                 self._state.last_activity = time.time()
+                self._save_persisted_state()
                 self._start_monitor()
                 return True
             await asyncio.sleep(self.config.health_check_interval)
@@ -136,6 +163,7 @@ class ProviderLifecycleManager:
         if not self.config.shutdown_command:
             log.info(f"[{self.provider_id}] No shutdown command configured")
             self._state.running = False
+            self._save_persisted_state()
             return True
 
         async with self._lock:
@@ -145,6 +173,7 @@ class ProviderLifecycleManager:
             if not success:
                 log.warning(f"[{self.provider_id}] Shutdown command failed: {stderr}")
             self._state.running = False
+            self._save_persisted_state()
             return True
 
     async def ensure_running(self) -> bool:
@@ -152,16 +181,23 @@ class ProviderLifecycleManager:
         async with self._lock:
             if self._state.running and await self._check_health():
                 self._state.last_activity = time.time()
+                self._save_persisted_state()
                 return True
             return await self.start()
 
     async def health_check(self) -> bool:
         """Check if provider is healthy."""
-        return await self._check_health()
+        healthy = await self._check_health()
+        self._state_store.update_health(self.provider_id, healthy)
+        self._state_store.save()
+        return healthy
 
     def update_activity(self) -> None:
         """Update last activity timestamp."""
         self._state.last_activity = time.time()
+        self._state_store.update_activity(self.provider_id)
+        # Don't save on every activity update - too frequent
+        # State will be saved on health checks and start/stop
 
     def _start_monitor(self) -> None:
         """Start inactivity monitor task."""

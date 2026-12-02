@@ -27,11 +27,19 @@ from free_claude_code.core.json_types import JsonObject, JsonValue, load_json_va
 
 from .admin_routes import admin_page_response
 from .admin_security import require_loopback_admin
-from .dependencies import get_services
+from .dependencies import get_services, get_settings
 from .markdown import render_markdown
 from .ports import ApiServices
+from free_claude_code.config.settings import Settings
 
-router = APIRouter(dependencies=[Depends(require_loopback_admin)])
+
+async def require_loopback_admin_with_settings(
+    request: Request, settings: Settings = Depends(get_settings)
+) -> None:
+    require_loopback_admin(request, settings)
+
+
+router = APIRouter(dependencies=[Depends(require_loopback_admin_with_settings)])
 
 
 class CommandPayload(BaseModel):

@@ -6,6 +6,7 @@ from free_claude_code.application.model_metadata import ProviderModelInfo
 from free_claude_code.core.anthropic import ReasoningReplayMode
 from free_claude_code.core.reasoning import ReasoningEffort
 from free_claude_code.providers.admission import ProviderAdmissionController
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import ProviderConfig
 from free_claude_code.providers.history_negotiation import HistoryModeCache
 from free_claude_code.providers.openai_chat import (
@@ -40,9 +41,14 @@ class KiloProvider(OpenAIChatProvider):
         *,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> None:
         super().__init__(
-            config, profile=_PROFILE, admission=admission, history_cache=history_cache
+            config,
+            profile=_PROFILE,
+            admission=admission,
+            history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     @override

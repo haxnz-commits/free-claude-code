@@ -23,6 +23,7 @@ from free_claude_code.core.anthropic import ReasoningReplayMode
 from free_claude_code.core.json_types import JsonValue, json_object, json_objects
 from free_claude_code.core.reasoning import ReasoningEffort
 from free_claude_code.providers.admission import ProviderAdmissionController
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import ProviderConfig
 from free_claude_code.providers.canonical_failures import (
     context_window_exceeded_provider_failure,
@@ -74,6 +75,7 @@ class LMStudioProvider(OpenAIChatProvider):
         *,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ):
         super().__init__(
             config,
@@ -81,6 +83,7 @@ class LMStudioProvider(OpenAIChatProvider):
             admission=admission,
             history_cache=history_cache,
             validate_prepared_body=self._validate_context_budget,
+            lifecycle_config=lifecycle_config,
         )
         self._loaded_context_cache: tuple[float, int | None] | None = None
         self._loaded_context_lock = asyncio.Lock()

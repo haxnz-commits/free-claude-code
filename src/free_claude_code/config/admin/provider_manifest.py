@@ -371,6 +371,7 @@ def provider_field_specs() -> tuple[ConfigFieldSpec, ...]:
         *_vertex_field_specs(),
         *_base_url_field_specs(),
         *_proxy_field_specs(),
+        *_lifecycle_field_specs(),
     )
 
 
@@ -498,3 +499,83 @@ def _with_override(spec: ConfigFieldSpec) -> ConfigFieldSpec:
         description=override.get("description", spec.description),
         restart_required=override.get("restart_required", spec.restart_required),
     )
+
+
+def _lifecycle_field_specs() -> tuple[ConfigFieldSpec, ...]:
+    """Generate lifecycle configuration fields for providers that have lifecycle management."""
+    specs: list[ConfigFieldSpec] = []
+    for descriptor in PROVIDER_CATALOG.values():
+        if descriptor.lifecycle is None:
+            continue
+        pid = descriptor.provider_id
+        key_prefix = f"LIFECYCLE_{pid.upper()}"
+        specs.extend((
+            ConfigFieldSpec(
+                key=f"{key_prefix}_STARTUP_COMMAND",
+                label=f"{descriptor.display_name} Startup Command",
+                description="Shell command to start the provider (e.g., SSH to remote host). Supports {WINDOWS_HOST}, {WINDOWS_USER}, {SSH_KEY} placeholders.",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_startup_command",
+                provider_ids=(pid,),
+                advanced=True,
+            ),
+            ConfigFieldSpec(
+                key=f"{key_prefix}_SSH_KEY",
+                label=f"{descriptor.display_name} SSH Key Path",
+                description="Path to SSH private key for remote startup (e.g., ~/.ssh/id_rsa).",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_ssh_key",
+                provider_ids=(pid,),
+                secret=True,
+                advanced=True,
+            ),
+            ConfigFieldSpec(
+                key=f"{key_prefix}_HEALTH_CHECK_URL",
+                label=f"{descriptor.display_name} Health Check URL",
+                description="HTTP endpoint to poll for readiness. Supports {WINDOWS_HOST} placeholder.",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_health_check_url",
+                provider_ids=(pid,),
+                advanced=True,
+            ),
+            ConfigFieldSpec(
+                key=f"{key_prefix}_HEALTH_CHECK_TIMEOUT",
+                label=f"{descriptor.display_name} Health Check Timeout (s)",
+                description="Seconds to wait for health check before giving up.",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_health_check_timeout",
+                provider_ids=(pid,),
+                field_type="number",
+                advanced=True,
+            ),
+            ConfigFieldSpec(
+                key=f"{key_prefix}_HEALTH_CHECK_INTERVAL",
+                label=f"{descriptor.display_name} Health Check Interval (s)",
+                description="Seconds between health check polls.",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_health_check_interval",
+                provider_ids=(pid,),
+                field_type="number",
+                advanced=True,
+            ),
+            ConfigFieldSpec(
+                key=f"{key_prefix}_SHUTDOWN_COMMAND",
+                label=f"{descriptor.display_name} Shutdown Command",
+                description="Shell command to stop the provider. Supports {WINDOWS_HOST}, {WINDOWS_USER}, {SSH_KEY} placeholders.",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_shutdown_command",
+                provider_ids=(pid,),
+                advanced=True,
+            ),
+            ConfigFieldSpec(
+                key=f"{key_prefix}_INACTIVITY_TIMEOUT",
+                label=f"{descriptor.display_name} Inactivity Timeout (s)",
+                description="Seconds of inactivity before auto-shutdown (0 = never).",
+                section_id="providers",
+                settings_attr=f"lifecycle_{pid}_inactivity_timeout",
+                provider_ids=(pid,),
+                field_type="number",
+                advanced=True,
+            ),
+        ))
+    return tuple(specs)

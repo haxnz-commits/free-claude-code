@@ -110,6 +110,11 @@ class ProviderGenerationLease:
     def settings(self) -> Settings:
         return self._generation.settings
 
+    @property
+    def runtime(self) -> ProviderRuntime:
+        """Access the provider runtime for failover chain creation."""
+        return self._generation.runtime
+
     def is_provider_cached(self, provider_id: str, api_key_number: int = 1) -> bool:
         return self._generation.runtime.is_cached(provider_id, api_key_number)
 

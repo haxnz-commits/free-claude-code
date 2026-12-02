@@ -18,6 +18,7 @@ from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningP
 from free_claude_code.core.stream_output import StreamOutput
 from free_claude_code.core.stream_recovery import ContinuationSeed
 from free_claude_code.providers.admission import ProviderAdmissionController
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import ProviderConfig
 from free_claude_code.providers.endpoint_types import EndpointContext
 from free_claude_code.providers.history_negotiation import HistoryModeCache
@@ -118,12 +119,14 @@ class MistralProvider(OpenAIChatProvider):
         *,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ):
         super().__init__(
             config,
             behavior=MistralChatBehavior(_PROFILE),
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     @override

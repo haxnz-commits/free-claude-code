@@ -176,7 +176,9 @@ def compose_settings_snapshot(
         if name := aliases.get(key):
             sources[name] = ConfigSource.PROCESS
 
-    settings = Settings.model_validate(values)
+    # Map environment variable names to field names for model_validate
+    field_values = {aliases.get(k, k): v for k, v in values.items()}
+    settings = Settings.model_validate(field_values)
     return SettingsSnapshot(
         settings=settings,
         sources=MappingProxyType(sources),

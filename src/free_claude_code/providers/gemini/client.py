@@ -41,6 +41,7 @@ from free_claude_code.providers.admission import (
     ProviderAdmissionController,
     ProviderOperationKind,
 )
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import BaseProvider, ProviderConfig
 from free_claude_code.providers.endpoint_types import HttpEndpoint
 from free_claude_code.providers.history_negotiation import HistoryModeCache
@@ -80,8 +81,9 @@ class GeminiProvider(BaseProvider):
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> None:
-        super().__init__(config, history_cache=history_cache)
+        super().__init__(config, history_cache=history_cache, lifecycle_config=lifecycle_config)
         self._admission = admission
         self._snapshot = HttpEndpoint(
             base_url=config.base_url.rstrip("/"), api_key=config.api_key, headers={}

@@ -29,7 +29,7 @@ from free_claude_code.config.provider_catalog import (
     PROVIDER_CATALOG,
     ProviderAuthKind,
 )
-from free_claude_code.config.settings import ENV_KEY_BY_SETTING
+from free_claude_code.config.settings import ENV_KEY_BY_SETTING, Settings
 from free_claude_code.core.json_types import JsonObject, JsonValue
 from free_claude_code.core.version import package_version
 
@@ -154,8 +154,9 @@ async def admin_status(
     request: Request,
     response: Response,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     # A local Admin page may reconnect after Apply changes the listening port.
     # The existing security check admits only loopback callers and origins.
     if origin := request.headers.get("origin"):
@@ -166,9 +167,12 @@ async def admin_status(
 
 @router.get("/admin/api/providers/{provider_id}/local-status")
 async def local_provider_status(
-    provider_id: str, request: Request, services: ApiServices = Depends(get_services)
+    provider_id: str,
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     descriptor = PROVIDER_CATALOG.get(provider_id)
     if descriptor is None or descriptor.local_probe_path is None:
         raise HTTPException(status_code=404, detail="Local provider not found")
@@ -186,8 +190,9 @@ async def test_provider(
     provider_id: str,
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await services.admin.test_provider(provider_id)
 
 
@@ -196,8 +201,9 @@ async def connected_account_status(
     provider_id: str,
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     _require_connected_account_provider(provider_id)
     status = await services.admin.connected_account_status(provider_id)
     return _no_store(status.as_dict())
@@ -209,8 +215,9 @@ async def start_connected_account_login(
     payload: ConnectedAccountLoginPayload,
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     _require_connected_account_provider(provider_id)
     account = await services.admin.connected_account_status(provider_id)
     mode = payload.mode or account.default_login_mode
@@ -234,8 +241,9 @@ async def cancel_connected_account_login(
     provider_id: str,
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     _require_connected_account_provider(provider_id)
     status = await services.admin.cancel_connected_account_login(provider_id)
     return _no_store(status.as_dict())
@@ -246,8 +254,9 @@ async def disconnect_connected_account(
     provider_id: str,
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     _require_connected_account_provider(provider_id)
     status = await services.admin.disconnect_connected_account(provider_id)
     return _no_store(status.as_dict())
@@ -257,8 +266,9 @@ async def disconnect_connected_account(
 async def models(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return _model_options(services)
 
 
@@ -266,8 +276,9 @@ async def models(
 async def claude_onboarding_status(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.claude_onboarding_status)
 
 
@@ -275,8 +286,9 @@ async def claude_onboarding_status(
 async def complete_claude_onboarding(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.complete_claude_onboarding)
 
 
@@ -284,8 +296,9 @@ async def complete_claude_onboarding(
 async def claude_vscode_status(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.claude_vscode_status)
 
 
@@ -293,8 +306,9 @@ async def claude_vscode_status(
 async def vscode_chat_status(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.vscode_chat_status)
 
 
@@ -302,8 +316,9 @@ async def vscode_chat_status(
 async def connect_vscode_chat(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.connect_vscode_chat)
 
 
@@ -311,8 +326,9 @@ async def connect_vscode_chat(
 async def disconnect_vscode_chat(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.disconnect_vscode_chat)
 
 
@@ -320,8 +336,9 @@ async def disconnect_vscode_chat(
 async def refresh_vscode_chat(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.refresh_vscode_chat)
 
 
@@ -329,8 +346,9 @@ async def refresh_vscode_chat(
 async def connect_claude_vscode(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.connect_claude_vscode)
 
 
@@ -338,8 +356,9 @@ async def connect_claude_vscode(
 async def refresh_claude_vscode(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.refresh_claude_vscode)
 
 
@@ -347,104 +366,129 @@ async def refresh_claude_vscode(
 async def disconnect_claude_vscode(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.disconnect_claude_vscode)
 
 
 @router.get("/admin/api/integrations/dsh-desktop")
 async def dsh_desktop_status(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.dsh_desktop_status)
 
 
 @router.post("/admin/api/integrations/dsh-desktop/connect")
 async def connect_dsh_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.connect_dsh_desktop)
 
 
 @router.post("/admin/api/integrations/dsh-desktop/disconnect")
 async def disconnect_dsh_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.disconnect_dsh_desktop)
 
 
 @router.post("/admin/api/integrations/dsh-desktop/refresh")
 async def refresh_dsh_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.refresh_dsh_desktop)
 
 
 @router.get("/admin/api/integrations/claude-desktop")
 async def claude_desktop_status(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.claude_desktop_status)
 
 
 @router.post("/admin/api/integrations/claude-desktop/connect")
 async def connect_claude_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.connect_claude_desktop)
 
 
 @router.post("/admin/api/integrations/claude-desktop/disconnect")
 async def disconnect_claude_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.disconnect_claude_desktop)
 
 
 @router.post("/admin/api/integrations/claude-desktop/refresh")
 async def refresh_claude_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.refresh_claude_desktop)
 
 
 @router.get("/admin/api/integrations/jetbrains-acp")
 async def jetbrains_acp_status(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.jetbrains_acp_status)
 
 
 @router.post("/admin/api/integrations/jetbrains-acp/connect")
 async def connect_jetbrains_acp(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.connect_jetbrains_acp)
 
 
 @router.post("/admin/api/integrations/jetbrains-acp/disconnect")
 async def disconnect_jetbrains_acp(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.disconnect_jetbrains_acp)
 
 
 @router.post("/admin/api/integrations/jetbrains-acp/refresh")
 async def refresh_jetbrains_acp(
-    request: Request, services: ApiServices = Depends(get_services)
+    request: Request,
+    services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.refresh_jetbrains_acp)
 
 
@@ -452,8 +496,9 @@ async def refresh_jetbrains_acp(
 async def codex_integration_status(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.codex_integration_status)
 
 
@@ -461,8 +506,9 @@ async def codex_integration_status(
 async def connect_codex(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.connect_codex)
 
 
@@ -470,8 +516,9 @@ async def connect_codex(
 async def refresh_codex_integration(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.refresh_codex_integration)
 
 
@@ -479,8 +526,9 @@ async def refresh_codex_integration(
 async def disconnect_codex(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     return await _integration_response(services.integrations.disconnect_codex)
 
 
@@ -501,8 +549,9 @@ async def _integration_response(
 async def refresh_models(
     request: Request,
     services: ApiServices = Depends(get_services),
+    settings: Settings = Depends(get_settings),
 ):
-    require_loopback_admin(request)
+    require_loopback_admin(request, settings)
     result = await services.admin.refresh_models()
     return _model_options(services, refresh_result=result)
 

@@ -119,6 +119,8 @@ class LifecycleConfig:
 
     startup_command: str | None = None
     """Command to start the provider (e.g., SSH to remote host)."""
+    ssh_key: str | None = None
+    """Path to SSH private key for remote startup (e.g., ~/.ssh/id_rsa)."""
     health_check_url: str | None = None
     """HTTP endpoint to poll for readiness."""
     health_check_timeout: float = 180.0
@@ -148,6 +150,16 @@ class FailoverConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class LoadBalanceConfig:
+    """Load balancing configuration for a provider/model."""
+
+    strategy: str = "least_used"
+    """Strategy: round_robin, least_used, weighted."""
+    weights: tuple[tuple[str, int], ...] = ()
+    """Provider weights for weighted strategy: ((provider_id, weight), ...)."""
+
+
+@dataclass(frozen=True, slots=True)
 class ProviderDescriptor:
     """Metadata for building :class:`~providers.base.ProviderConfig` and factory wiring."""
 
@@ -167,9 +179,10 @@ class ProviderDescriptor:
     native_messages_passthrough: bool = False
     # Local providers run on the user's machine and are probed at this path.
     local_probe_path: str | None = None
-    # Lifecycle and failover configuration
+    # Lifecycle, failover, and load balancing configuration
     lifecycle: LifecycleConfig | None = None
     failover: FailoverConfig | None = None
+    load_balance: LoadBalanceConfig | None = None
 
     @property
     def local(self) -> bool:
@@ -863,11 +876,12 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         proxy_attr="llamacpp_proxy",
         local_probe_path="/models",
         lifecycle=LifecycleConfig(
-            startup_command="ssh {WINDOWS_USER}@{WINDOWS_HOST} 'schtasks /Run /TN {LLAMA_TASK_NAME}'",
+            startup_command="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=5 -i {SSH_KEY} {WINDOWS_USER}@{WINDOWS_HOST} 'powershell -ExecutionPolicy Bypass -File c:\\llm\\start-server.ps1'",
+            ssh_key="~/.ssh/id_rsa",
             health_check_url="http://{WINDOWS_HOST}:8080/health",
             health_check_timeout=180.0,
             health_check_interval=2.0,
-            shutdown_command="ssh {WINDOWS_USER}@{WINDOWS_HOST} 'taskkill /F /IM llama-server.exe'",
+            shutdown_command="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=5 -i {SSH_KEY} {WINDOWS_USER}@{WINDOWS_HOST} 'taskkill /F /IM llama-server.exe'",
             inactivity_timeout=900.0,
         ),
         failover=FailoverConfig(

@@ -10,6 +10,7 @@ from free_claude_code.providers.admission import (
     ProviderAdmissionController,
     ProviderOperationKind,
 )
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import ProviderConfig
 from free_claude_code.providers.history_negotiation import HistoryModeCache
 from free_claude_code.providers.model_listing import ModelListResponseError
@@ -52,6 +53,7 @@ class AlibabaCloudProvider(OpenAIChatProvider):
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
         client: AsyncOpenAI | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> None:
         super().__init__(
             config,
@@ -59,6 +61,7 @@ class AlibabaCloudProvider(OpenAIChatProvider):
             admission=admission,
             history_cache=history_cache,
             client=client,
+            lifecycle_config=lifecycle_config,
         )
 
     @override

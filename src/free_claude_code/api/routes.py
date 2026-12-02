@@ -120,6 +120,7 @@ async def create_gemini_response(
                 if key.lower() not in {"authorization", "x-api-key", "x-goog-api-key"}
             },
             model_info_lookup=lease.model_info,
+            runtime=lease.runtime,
         )
         response = await handler.create(
             data, streaming=streaming, request_id=get_request_id(request)
@@ -152,6 +153,7 @@ async def create_chat_completion(
             generation_id=lease.generation_id,
             request_headers=request.headers,
             model_info_lookup=lease.model_info,
+            runtime=lease.runtime,
         )
         response = await handler.create(
             request_data, request_id=get_request_id(request)
@@ -218,6 +220,7 @@ async def _create_messages_response(
             generation_id=lease.generation_id,
             request_headers=request_headers,
             model_info_lookup=lease.model_info,
+            runtime=lease.runtime,
         )
         if native_request is not None:
             assert resolved is not None
@@ -261,6 +264,7 @@ async def _create_responses_response(
             generation_id=lease.generation_id,
             request_headers=request_headers,
             model_info_lookup=lease.model_info,
+            runtime=lease.runtime,
         )
         response = await handler.create(request_data, request_id=request_id)
     except ApplicationError as exc:

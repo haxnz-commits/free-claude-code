@@ -404,6 +404,44 @@ class Settings(BaseModel):
         validation_alias="LLAMACPP_BASE_URL",
     )
 
+    # ==================== Windows Host for LLaMA.cpp Lifecycle ====================
+    windows_host: OptionalNonEmptyString = Field(
+        default=None, validation_alias="WINDOWS_HOST"
+    )
+    windows_user: OptionalNonEmptyString = Field(
+        default=None, validation_alias="WINDOWS_USER"
+    )
+    llama_task_name: OptionalNonEmptyString = Field(
+        default=None, validation_alias="LLAMA_TASK_NAME"
+    )
+    ssh_key: OptionalNonEmptyString = Field(
+        default=None, validation_alias="SSH_KEY"
+    )
+
+    # ==================== LLaMA.cpp Lifecycle Override ====================
+    # Override the built-in lifecycle config for LLaMA.cpp provider
+    lifecycle_llamacpp_startup_command: OptionalNonEmptyString = Field(
+        default=None, validation_alias="LIFECYCLE_LLAMACPP_STARTUP_COMMAND"
+    )
+    lifecycle_llamacpp_ssh_key: OptionalNonEmptyString = Field(
+        default=None, validation_alias="LIFECYCLE_LLAMACPP_SSH_KEY"
+    )
+    lifecycle_llamacpp_health_check_url: OptionalNonEmptyString = Field(
+        default=None, validation_alias="LIFECYCLE_LLAMACPP_HEALTH_CHECK_URL"
+    )
+    lifecycle_llamacpp_health_check_timeout: float = Field(
+        default=180.0, validation_alias="LIFECYCLE_LLAMACPP_HEALTH_CHECK_TIMEOUT"
+    )
+    lifecycle_llamacpp_health_check_interval: float = Field(
+        default=2.0, validation_alias="LIFECYCLE_LLAMACPP_HEALTH_CHECK_INTERVAL"
+    )
+    lifecycle_llamacpp_shutdown_command: OptionalNonEmptyString = Field(
+        default=None, validation_alias="LIFECYCLE_LLAMACPP_SHUTDOWN_COMMAND"
+    )
+    lifecycle_llamacpp_inactivity_timeout: float = Field(
+        default=900.0, validation_alias="LIFECYCLE_LLAMACPP_INACTIVITY_TIMEOUT"
+    )
+
     # ==================== Ollama Config ====================
     ollama_base_url: NonEmptyString = Field(
         default="http://localhost:11434",

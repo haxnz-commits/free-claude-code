@@ -200,12 +200,14 @@ class GroqProvider(OpenAIChatProvider):
         *,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> None:
         super().__init__(
             config,
             behavior=GroqChatBehavior(),
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
 

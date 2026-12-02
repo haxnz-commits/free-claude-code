@@ -36,6 +36,7 @@ from free_claude_code.providers.anthropic_messages.request_policy import (
 from free_claude_code.providers.anthropic_messages.transport import (
     AnthropicMessagesTransport,
 )
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import BaseProvider, ProviderConfig
 from free_claude_code.providers.endpoint_types import HttpEndpoint
 from free_claude_code.providers.history_negotiation import HistoryModeCache
@@ -108,8 +109,9 @@ class AnthropicProvider(BaseProvider):
         history_cache: HistoryModeCache | None = None,
         workspace_id: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> None:
-        super().__init__(config, history_cache=history_cache)
+        super().__init__(config, history_cache=history_cache, lifecycle_config=lifecycle_config)
         self._admission = admission
         self._snapshot = HttpEndpoint(
             base_url=config.base_url,

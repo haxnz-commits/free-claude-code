@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from free_claude_code.application.errors import InvalidRequestError
 from free_claude_code.application.model_metadata import ProviderModelInfo
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.core.anthropic.models import MessagesRequest
 from free_claude_code.core.anthropic.passthrough import NativeMessagesRequest
 from free_claude_code.core.chat_completions.request import ChatRequest
@@ -38,18 +39,29 @@ class BaseProvider(ABC):
     """Base class for all providers. Extend this to add your own."""
 
     def __init__(
-        self, config: ProviderConfig, *, history_cache: HistoryModeCache | None = None
+        self,
+        config: ProviderConfig,
+        *,
+        history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ):
         self._config = config
         self._history_cache = (
             history_cache if history_cache is not None else HistoryModeCache()
         )
         self._lifecycle_manager = None  # Set by ProviderRuntime if provider has lifecycle
+        self._lifecycle_config = lifecycle_config
+        self._started = False  # Track if startup() has been called
 
     @property
     def lifecycle_manager(self):
         """Optional lifecycle manager for on-demand startup/shutdown."""
         return self._lifecycle_manager
+
+    @property
+    def lifecycle_config(self) -> LifecycleConfig | None:
+        """Lifecycle configuration for this provider."""
+        return self._lifecycle_config
 
     @abstractmethod
     async def cleanup(self) -> None:
@@ -62,13 +74,18 @@ class BaseProvider(ABC):
     async def startup(self) -> bool:
         """Start the provider if it has a lifecycle manager. Returns True if ready."""
         if self._lifecycle_manager:
-            return await self._lifecycle_manager.ensure_running()
+            result = await self._lifecycle_manager.ensure_running()
+            if result:
+                self._started = True
+            return result
+        self._started = True
         return True
 
     async def shutdown(self) -> None:
         """Stop the provider if it has a lifecycle manager."""
         if self._lifecycle_manager:
             await self._lifecycle_manager.stop()
+        self._started = False
 
     async def health_check(self) -> bool:
         """Check if provider is healthy."""

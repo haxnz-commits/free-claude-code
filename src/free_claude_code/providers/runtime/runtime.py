@@ -13,6 +13,7 @@ from free_claude_code.providers.admission_registry import ProviderAdmissionRegis
 from free_claude_code.providers.base import BaseProvider
 from free_claude_code.providers.history_negotiation import HistoryModeCache
 from free_claude_code.providers.lifecycle import ProviderLifecycleManager
+from free_claude_code.providers.provider_state import get_state_store
 
 if TYPE_CHECKING:
     from .factory import ProviderFactory
@@ -125,11 +126,14 @@ class ProviderRuntime:
         # Build env overrides from settings
         env_overrides = {}
         # Add common env vars that might be in templates
-        for attr in ["WINDOWS_HOST", "WINDOWS_USER", "LLAMA_TASK_NAME"]:
+        for attr in ["WINDOWS_HOST", "WINDOWS_USER", "LLAMA_TASK_NAME", "SSH_KEY"]:
             if hasattr(self.settings, attr.lower()):
                 env_overrides[attr] = getattr(self.settings, attr.lower())
+        # Also add ssh_key from lifecycle config if not in settings
+        if lifecycle_config.ssh_key and "SSH_KEY" not in env_overrides:
+            env_overrides["SSH_KEY"] = lifecycle_config.ssh_key
 
-        manager = ProviderLifecycleManager(provider_id, lifecycle_config, env_overrides)
+        manager = ProviderLifecycleManager(provider_id, lifecycle_config, env_overrides, state_store=get_state_store())
         self._lifecycle_managers[provider_id] = manager
         return manager
 
@@ -140,18 +144,24 @@ class ProviderRuntime:
     async def resolve_provider(
         self, provider_id: str, api_key_number: int = 1
     ) -> BaseProvider:
-        """Return an existing provider or create it lazily."""
+        """Return an existing provider or create it lazily, ensuring startup."""
         if self._closing:
             raise ApplicationUnavailableError("Provider runtime is shutting down.")
         key = (provider_id, api_key_number)
         if key in self._providers:
-            return self._providers[key]
-        task = self._creations.get(key)
-        if task is None or task.done():
-            task = asyncio.create_task(self._construct(key))
-            self._creations[key] = task
-            task.add_done_callback(partial(self._creation_done, key))
-        return await asyncio.shield(task)
+            provider = self._providers[key]
+        else:
+            task = self._creations.get(key)
+            if task is None or task.done():
+                task = asyncio.create_task(self._construct(key))
+                self._creations[key] = task
+                task.add_done_callback(partial(self._creation_done, key))
+            provider = await asyncio.shield(task)
+        # Lazy initialization: ensure provider is started on first use
+        if hasattr(provider, '_started') and not provider._started:
+            await provider.startup()
+            provider._started = True
+        return provider
 
     def _creation_done(
         self, key: ProviderClientKey, task: asyncio.Task[BaseProvider]

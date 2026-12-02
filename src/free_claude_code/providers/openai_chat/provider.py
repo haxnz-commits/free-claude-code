@@ -24,6 +24,7 @@ from free_claude_code.providers.admission import (
     ProviderAdmissionController,
     ProviderOperationKind,
 )
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import BaseProvider, ProviderConfig
 from free_claude_code.providers.endpoint_types import EndpointContext
 from free_claude_code.providers.history_negotiation import HistoryModeCache
@@ -56,8 +57,9 @@ class OpenAIChatProvider(BaseProvider):
         client: AsyncOpenAI | None = None,
         endpoint_transport: httpx2.AsyncBaseTransport | None = None,
         validate_prepared_body: PreparedBodyValidator | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> None:
-        super().__init__(config, history_cache=history_cache)
+        super().__init__(config, history_cache=history_cache, lifecycle_config=lifecycle_config)
         if behavior is None:
             if profile is None:
                 raise ValueError("A Chat profile or behavior is required")

@@ -6,6 +6,7 @@ from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKEN
 from free_claude_code.core.anthropic.models import MessagesRequest
 from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
 from free_claude_code.providers.admission import ProviderAdmissionController
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import ProviderConfig
 from free_claude_code.providers.history_negotiation import HistoryModeCache
 from free_claude_code.providers.openai_chat import (
@@ -114,10 +115,12 @@ class DeepSeekProvider(OpenAIChatProvider):
         *,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ):
         super().__init__(
             config,
             behavior=DeepSeekChatBehavior(_PROFILE),
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )

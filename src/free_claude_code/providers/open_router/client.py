@@ -11,6 +11,7 @@ from free_claude_code.core.failures import ExecutionFailure, FailureKind
 from free_claude_code.core.json_types import load_json_value
 from free_claude_code.core.reasoning import ReasoningEffort
 from free_claude_code.providers.admission import ProviderAdmissionController
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import ProviderConfig
 from free_claude_code.providers.history_negotiation import HistoryModeCache
 from free_claude_code.providers.model_listing import extract_tool_capable_model_infos
@@ -85,12 +86,14 @@ class OpenRouterProvider(OpenAIChatProvider):
         *,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ):
         super().__init__(
             config,
             behavior=OpenRouterChatBehavior(_PROFILE),
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     @override

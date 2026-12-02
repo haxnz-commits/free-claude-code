@@ -8,7 +8,7 @@ from free_claude_code.application.errors import (
     UnknownProviderError,
 )
 from free_claude_code.config.custom_providers import CustomProviderDefinition
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
+from free_claude_code.config.provider_catalog import LifecycleConfig, PROVIDER_CATALOG
 from free_claude_code.config.settings import Settings
 from free_claude_code.providers.admission import ProviderAdmissionController
 from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
@@ -22,7 +22,7 @@ from free_claude_code.providers.openai_chat import (
 from .config import build_provider_config
 
 ProviderFactory = Callable[
-    [ProviderConfig, Settings, ProviderAdmissionController, HistoryModeCache | None],
+    [ProviderConfig, Settings, ProviderAdmissionController, HistoryModeCache | None, LifecycleConfig | None],
     BaseProvider,
 ]
 
@@ -35,12 +35,14 @@ def _load_anthropic() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return AnthropicProvider(
             config,
             workspace_id=settings.anthropic_workspace_id,
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     return construct
@@ -54,11 +56,13 @@ def _load_nvidia_nim() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return NvidiaNimProvider(
             config,
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     return construct
@@ -72,9 +76,10 @@ def _load_open_router() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return OpenRouterProvider(
-            config, admission=admission, history_cache=history_cache
+            config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -88,9 +93,10 @@ def _load_openai_api() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return OpenAIAPIProvider(
-            config, admission=admission, history_cache=history_cache
+            config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -104,8 +110,9 @@ def _load_mistral() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
-        return MistralProvider(config, admission=admission, history_cache=history_cache)
+        return MistralProvider(config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config)
 
     return construct
 
@@ -118,8 +125,9 @@ def _load_kilo() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
-        return KiloProvider(config, admission=admission, history_cache=history_cache)
+        return KiloProvider(config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config)
 
     return construct
 
@@ -132,9 +140,10 @@ def _load_deepseek() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return DeepSeekProvider(
-            config, admission=admission, history_cache=history_cache
+            config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -148,9 +157,10 @@ def _load_alibaba_cloud() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return AlibabaCloudProvider(
-            config, admission=admission, history_cache=history_cache
+            config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -164,9 +174,10 @@ def _load_lmstudio() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return LMStudioProvider(
-            config, admission=admission, history_cache=history_cache
+            config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -180,12 +191,14 @@ def _load_cloudflare() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return CloudflareProvider(
             config,
             account_id=_required_setting(settings, "cloudflare_account_id"),
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     return construct
@@ -199,8 +212,9 @@ def _load_gemini() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
-        return GeminiProvider(config, admission=admission, history_cache=history_cache)
+        return GeminiProvider(config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config)
 
     return construct
 
@@ -213,6 +227,7 @@ def _load_vertex() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return VertexProvider(
             config,
@@ -220,6 +235,7 @@ def _load_vertex() -> ProviderFactory:
             location=settings.vertex_location,
             admission=admission,
             history_cache=history_cache,
+            lifecycle_config=lifecycle_config,
         )
 
     return construct
@@ -233,8 +249,9 @@ def _load_groq() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
-        return GroqProvider(config, admission=admission, history_cache=history_cache)
+        return GroqProvider(config, admission=admission, history_cache=history_cache, lifecycle_config=lifecycle_config)
 
     return construct
 
@@ -247,9 +264,10 @@ def _load_opencode_zen() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return create_opencode_provider(
-            "opencode_zen", config, admission, history_cache=history_cache
+            "opencode_zen", config, admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -263,9 +281,10 @@ def _load_opencode_go() -> ProviderFactory:
         settings: Settings,
         admission: ProviderAdmissionController,
         history_cache: HistoryModeCache | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ) -> BaseProvider:
         return create_opencode_provider(
-            "opencode_go", config, admission, history_cache=history_cache
+            "opencode_go", config, admission, history_cache=history_cache, lifecycle_config=lifecycle_config
         )
 
     return construct
@@ -347,6 +366,7 @@ def prepare_provider(
                 definition=custom_definition,
                 admission=admission,
                 history_cache=history_cache,
+                lifecycle_config=custom_definition.lifecycle,
             )
 
         return construct_custom
@@ -362,6 +382,37 @@ def prepare_provider(
         )
     factory = loader() if loader is not None else None
 
+    # Extract lifecycle config from descriptor
+    lifecycle_config = descriptor.lifecycle if descriptor else None
+
+    def _build_lifecycle_from_settings(
+        provider_id: str, settings: Settings
+    ) -> LifecycleConfig | None:
+        """Build LifecycleConfig from settings overrides, falling back to descriptor."""
+        if provider_id == "llamacpp":
+            # Check if any lifecycle override is set
+            startup = getattr(settings, "lifecycle_llamacpp_startup_command", None)
+            ssh_key = getattr(settings, "lifecycle_llamacpp_ssh_key", None)
+            health_url = getattr(settings, "lifecycle_llamacpp_health_check_url", None)
+            health_timeout = getattr(settings, "lifecycle_llamacpp_health_check_timeout", None)
+            health_interval = getattr(settings, "lifecycle_llamacpp_health_check_interval", None)
+            shutdown = getattr(settings, "lifecycle_llamacpp_shutdown_command", None)
+            inactivity = getattr(settings, "lifecycle_llamacpp_inactivity_timeout", None)
+
+            # If any override is set, build a new config merging with descriptor defaults
+            if any(v is not None for v in [startup, ssh_key, health_url, health_timeout, health_interval, shutdown, inactivity]):
+                base = descriptor.lifecycle if descriptor and descriptor.lifecycle else LifecycleConfig()
+                return LifecycleConfig(
+                    startup_command=startup or base.startup_command,
+                    ssh_key=ssh_key or base.ssh_key,
+                    health_check_url=health_url or base.health_check_url,
+                    health_check_timeout=health_timeout if health_timeout is not None else base.health_check_timeout,
+                    health_check_interval=health_interval if health_interval is not None else base.health_check_interval,
+                    shutdown_command=shutdown or base.shutdown_command,
+                    inactivity_timeout=inactivity if inactivity is not None else base.inactivity_timeout,
+                )
+        return lifecycle_config
+
     def construct(
         settings: Settings,
         admission_registry: ProviderAdmissionRegistry,
@@ -371,8 +422,9 @@ def prepare_provider(
             descriptor, settings, api_key_number=api_key_number
         )
         admission = admission_registry.get(provider_id, api_key=config.api_key)
+        effective_lifecycle = _build_lifecycle_from_settings(provider_id, settings)
         if factory is not None:
-            provider = factory(config, settings, admission, history_cache)
+            provider = factory(config, settings, admission, history_cache, effective_lifecycle)
             if (
                 descriptor.native_messages_passthrough
                 and type(provider).stream_native_messages
@@ -383,7 +435,7 @@ def prepare_provider(
                 )
             return provider
         return create_openai_chat_provider(
-            provider_id, config, admission, history_cache
+            provider_id, config, admission, history_cache, lifecycle_config=effective_lifecycle
         )
 
     return construct

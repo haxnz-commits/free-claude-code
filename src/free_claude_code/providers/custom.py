@@ -39,6 +39,7 @@ from free_claude_code.providers.anthropic_messages.request_policy import (
 from free_claude_code.providers.anthropic_messages.transport import (
     AnthropicMessagesTransport,
 )
+from free_claude_code.config.provider_catalog import LifecycleConfig
 from free_claude_code.providers.base import BaseProvider, ProviderConfig
 from free_claude_code.providers.endpoint_types import HttpEndpoint
 from free_claude_code.providers.history_negotiation import HistoryModeCache
@@ -105,8 +106,9 @@ class CustomProvider(BaseProvider):
         history_cache: HistoryModeCache | None = None,
         openai_transport: httpx2.AsyncBaseTransport | None = None,
         messages_transport: httpx.AsyncBaseTransport | None = None,
+        lifecycle_config: LifecycleConfig | None = None,
     ):
-        super().__init__(config, history_cache=history_cache)
+        super().__init__(config, history_cache=history_cache, lifecycle_config=lifecycle_config)
         self._definition = definition
         self._admission = admission
         self._snapshot = HttpEndpoint(
