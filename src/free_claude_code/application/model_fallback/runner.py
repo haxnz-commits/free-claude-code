@@ -46,7 +46,7 @@ async def stream_model_candidates(
         candidate_failure: ExecutionFailure | None = None
         try:
             try:
-                provider_stream = await open_candidate(index, candidate, continuation)
+                provider_stream = open_candidate(index, candidate, continuation)
             except ExecutionFailure as failure:
                 candidate_failure = failure
 
